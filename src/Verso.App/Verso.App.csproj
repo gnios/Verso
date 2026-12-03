@@ -33,6 +33,11 @@
     <None Include="Assets\verso.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
+  <Target Name="RequirePublishedFrontend" BeforeTargets="PrepareForPublish">
+    <Error Condition="!Exists('$(MSBuildProjectDirectory)/wwwroot/index.html')"
+           Text="Build the frontend before publishing: npm ci --prefix ui &amp;&amp; npm run build --prefix ui" />
+  </Target>
+
   <ItemGroup>
     <PackageReference Include="Photino.NET" Version="4.0.16" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.2" />

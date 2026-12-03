@@ -22,6 +22,14 @@ $bash = Get-Command bash.exe -CommandType Application -All |
     Select-Object -First 1
 if (-not $bash) { throw 'Execute o empacotamento com o Bash do MSYS2 MINGW64 no PATH.' }
 
+$previousSentryRelease = $env:VITE_SENTRY_RELEASE
+$env:VITE_SENTRY_RELEASE = "verso@$($Version.ToString(3))"
+try {
+    & (Join-Path $PSScriptRoot 'build-ui.ps1')
+} finally {
+    $env:VITE_SENTRY_RELEASE = $previousSentryRelease
+}
+
 dotnet publish (Join-Path $repo 'src/Verso.App/Verso.App.csproj') `
     -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `

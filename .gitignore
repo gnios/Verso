@@ -41,3 +41,6 @@ app_pid.csv
 
 # Screenshots gerados pelas verificações CDP (scripts/verify-bridge.mjs, screenshot.mjs)
 scripts/*.png
+
+# Vite build output
+/src/Verso.App/wwwroot/

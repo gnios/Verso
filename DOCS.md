@@ -96,6 +96,8 @@ O Verso suporta quatro modos de execução:
 
 ### 4.2 Build e execução em desenvolvimento
 
+O Vite gera `src/Verso.App/wwwroot` a partir de `ui/`. A pasta fica fora do Git.
+
 ```bash
 # Restaurar dependências
 dotnet restore
