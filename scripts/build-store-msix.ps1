@@ -37,14 +37,11 @@ try {
 }
 if ($LASTEXITCODE -ne 0) { throw "Build do FFmpeg falhou ($LASTEXITCODE)." }
 
-foreach ($required in @('Verso.App.exe', 'engine/Verso.Worker.exe', 'engine/wwwroot/index.html',
+foreach ($required in @('Verso.App.exe', 'e_sqlite3.dll', 'engine/Verso.Worker.exe', 'engine/e_sqlite3.dll', 'engine/wwwroot/index.html',
                         'engine/ffmpeg/ffmpeg.exe', 'engine/ffmpeg/ffprobe.exe')) {
     if (-not (Test-Path -LiteralPath (Join-Path $stage $required) -PathType Leaf)) {
         throw "Arquivo ausente no pacote: $required"
     }
-}
-if (-not (Get-ChildItem -LiteralPath (Join-Path $stage 'engine') -Recurse -File -Filter 'e_sqlite3.dll')) {
-    throw 'SQLite nativo ausente no pacote.'
 }
 
 $manifest = [xml](Get-Content -Raw -Encoding UTF8 (Join-Path $repo 'installer/windows/store/AppxManifest.xml'))

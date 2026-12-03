@@ -147,11 +147,11 @@ jobs:
             test -f "$OUT/engine/Verso.Worker"
             test -f "$OUT/Verso.Updater"
           fi
-          # Raiz limpa: só o App; payload em engine/ (pdbs removidos no LayoutPayloadDirectory).
-          root_extras=$(find "$OUT" -maxdepth 1 -mindepth 1 ! -name 'Verso.App' ! -name 'Verso.App.exe' ! -name 'Verso.Updater' ! -name 'Verso.Updater.exe' ! -name 'verso-channel.json' ! -name 'engine' ! -name 'data' | wc -l | tr -d ' ')
+          # SQLite fica junto dos executáveis; o restante do payload fica em engine/.
+          root_extras=$(find "$OUT" -maxdepth 1 -mindepth 1 ! -name 'Verso.App' ! -name 'Verso.App.exe' ! -name 'Verso.Updater' ! -name 'Verso.Updater.exe' ! -name 'verso-channel.json' ! -name 'engine' ! -name 'data' ! -name 'e_sqlite3.dll' ! -name 'libe_sqlite3.so' ! -name 'libe_sqlite3.dylib' | wc -l | tr -d ' ')
           if [[ "$root_extras" -gt 0 ]]; then
             echo "::warning::itens inesperados na raiz do publish:"
-            find "$OUT" -maxdepth 1 -mindepth 1 ! -name 'Verso.App' ! -name 'Verso.App.exe' ! -name 'Verso.Updater' ! -name 'Verso.Updater.exe' ! -name 'verso-channel.json' ! -name 'engine' ! -name 'data' || true
+            find "$OUT" -maxdepth 1 -mindepth 1 ! -name 'Verso.App' ! -name 'Verso.App.exe' ! -name 'Verso.Updater' ! -name 'Verso.Updater.exe' ! -name 'verso-channel.json' ! -name 'engine' ! -name 'data' ! -name 'e_sqlite3.dll' ! -name 'libe_sqlite3.so' ! -name 'libe_sqlite3.dylib' || true
           fi
 
       - name: Remover runtimes e arquivos desnecessários
@@ -235,12 +235,18 @@ jobs:
             exit 1
           fi
 
-          # SQLite nativo em engine/ — sem isto o app abre e fecha no MigrateAsync.
-          if ! find "$PAYLOAD" -type f \( -name 'e_sqlite3.dll' -o -name 'libe_sqlite3.so' -o -name 'libe_sqlite3.dylib' \) | grep -q .; then
-            echo "::error::e_sqlite3 nativo ausente em $PAYLOAD"
-            find "$PAYLOAD" -maxdepth 3 -type f | head -50
-            exit 1
-          fi
+          # Cada executável precisa da biblioteca nativa do seu RID.
+          case "$RID" in
+            win-*) SQLITE=e_sqlite3.dll ;;
+            linux-*) SQLITE=libe_sqlite3.so ;;
+            osx-*) SQLITE=libe_sqlite3.dylib ;;
+          esac
+          for dir in "$PUB" "$PAYLOAD"; do
+            if [[ ! -f "$dir/$SQLITE" ]]; then
+              echo "::error::$SQLITE ausente em $dir"
+              exit 1
+            fi
+          done
 
           rt_files=$(find "$PAYLOAD/runtimes" -type f 2>/dev/null | wc -l | tr -d ' ')
           echo "runtimes files: $rt_files"

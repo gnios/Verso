@@ -1,4 +1,4 @@
-# Move publish payload into PublishDir/engine, leaving only Verso.App(.exe) at the root.
+# Move publish payload into PublishDir/engine, keeping SQLite beside Verso.App.
 param(
     [Parameter(Mandatory = $true)]
     [string] $PublishDir
@@ -11,6 +11,8 @@ $engine = Join-Path $pub 'engine'
 New-Item -ItemType Directory -Force -Path $engine | Out-Null
 
 $keep = @('Verso.App.exe', 'Verso.App', 'Verso.Updater.exe', 'Verso.Updater', 'engine', 'data', 'verso-channel.json')
+# The native loader can search the executable directory without loading from PATH.
+$keep += @('e_sqlite3.dll', 'libe_sqlite3.so', 'libe_sqlite3.dylib')
 
 Get-ChildItem -LiteralPath $pub -Force | Where-Object { $_.Name -notin $keep } | ForEach-Object {
     $dest = Join-Path $engine $_.Name

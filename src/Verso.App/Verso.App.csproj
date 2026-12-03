@@ -93,7 +93,7 @@
 
   <!--
     Publish: Worker vai para PublishDir/engine/. LayoutPayloadDirectory move wwwroot/runtimes/nativos
-    do App para a mesma pasta — raiz fica só Verso.App(.exe).
+    do App para a mesma pasta, exceto o SQLite nativo ao lado de Verso.App(.exe).
   -->
   <Target Name="PublishVersoWorker" AfterTargets="Publish" Condition="'$(RuntimeIdentifier)' != ''">
     <PropertyGroup>
