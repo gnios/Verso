@@ -44,9 +44,7 @@ function Test-Cdp {
 
 if (-not $SkipBuild) {
     Write-Host "==> Build da UI (React -> wwwroot)" -ForegroundColor Cyan
-    Push-Location "$root\ui"
-    try { npm run build } finally { Pop-Location }
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    & (Join-Path $PSScriptRoot 'build-ui.ps1')
 
     Write-Host "==> Build do Verso.App" -ForegroundColor Cyan
     dotnet build "$root\src\Verso.App\Verso.App.csproj" -c Debug -v q

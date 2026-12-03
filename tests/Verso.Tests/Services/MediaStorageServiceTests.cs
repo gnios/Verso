@@ -2,6 +2,77 @@ namespace Verso.Tests.Services;
 
 public class MediaStorageServiceTests
 {
+    [Theory]
+    [InlineData(false, false, unchecked((int)0x80070070))]
+    [InlineData(true, false, unchecked((int)0x80070070))]
+    [InlineData(false, true, unchecked((int)0x80070027))]
+    [InlineData(false, false, 28)]
+    public async Task CopyToStorageAsync_WhenDiskFills_LeavesNoPartialCopyAndCanRetry(
+        bool alreadyImported, bool failOnClose, int diskFullHResult)
+    {
+        var root = Directory.CreateTempSubdirectory("verso-media-full-");
+        try
+        {
+            var id = Guid.NewGuid();
+            var source = Path.Combine(root.FullName, "audio.wav");
+            await File.WriteAllTextAsync(source, "novo áudio");
+            var media = Path.Combine(root.FullName, "media");
+            var destination = Path.Combine(media, id.ToString("N"), "audio.wav");
+            if (alreadyImported)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                await File.WriteAllTextAsync(destination, "cópia anterior");
+            }
+
+            var originalError = new IOException("disk full", diskFullHResult);
+            var storage = new Verso.Core.Services.MediaStorageService(
+                media, path => new InterruptedFileStream(path, originalError, failOnClose));
+
+            var error = await Assert.ThrowsAsync<IOException>(() => storage.CopyToStorageAsync(source, id));
+
+            Assert.Equal("Espaço insuficiente para importar a mídia. Libere espaço no disco e tente novamente.", error.Message);
+            Assert.Same(originalError, error.InnerException);
+            Assert.Equal("novo áudio", await File.ReadAllTextAsync(source));
+            var files = Directory.GetFiles(media, "*", SearchOption.AllDirectories);
+            if (alreadyImported)
+            {
+                Assert.Equal(destination, Assert.Single(files));
+                Assert.Equal("cópia anterior", await File.ReadAllTextAsync(destination));
+            }
+            else
+            {
+                Assert.Empty(files);
+            }
+
+            var retry = new Verso.Core.Services.MediaStorageService(media);
+            Assert.Equal(destination, await retry.CopyToStorageAsync(source, id));
+            Assert.Equal("novo áudio", await File.ReadAllTextAsync(destination));
+            Assert.Equal(destination, Assert.Single(Directory.GetFiles(media, "*", SearchOption.AllDirectories)));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    private sealed class InterruptedFileStream(string path, IOException error, bool failOnClose)
+        : FileStream(path, FileMode.Create, FileAccess.Write)
+    {
+        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await base.WriteAsync(buffer[..1], cancellationToken);
+            if (!failOnClose)
+                throw error;
+        }
+
+        public override async ValueTask DisposeAsync()
+        {
+            await base.DisposeAsync();
+            if (failOnClose)
+                throw error;
+        }
+    }
+
     [Fact]
     public async Task CopyToStorageAsync_PreservesFileNameAndExtension()
     {

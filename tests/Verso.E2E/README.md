@@ -12,7 +12,9 @@ Testes end-to-end para validar a abertura de transcrição e o streaming de áud
 ## Como rodar
 
 ```powershell
-# 1) Build do app (necessário para o E2E Photino)
+# 1) Build do frontend e do app
+npm ci --prefix ui
+npm run build --prefix ui
 dotnet build src/Verso.App/Verso.App.csproj
 
 # 2) E2E (instala Chromium na primeira vez)

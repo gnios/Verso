@@ -14,6 +14,44 @@ namespace Verso.Tests.Engine;
 public class TranscriptionQueueServiceTests
 {
     [Fact]
+    public async Task Enqueue_WhenParakeetMediaIsMissing_ReportsHowToRecoverBeforeLoadingModel()
+    {
+        var model = new RecordingModelEnsurer();
+        using var engine = new ParakeetTranscriptionEngine(
+            new AudioLoader(new FfmpegLocator()), model, new OnnxParakeetRecognizerFactory(), null, Path.GetTempPath());
+        await using var fixture = await QueueFixture.CreateAsync(engine);
+        var missingFile = Path.Combine(Path.GetDirectoryName(fixture.DbPath)!, "missing.wav");
+        var id = await fixture.SeedTranscriptionAsync(mediaFilePath: missingFile);
+        var failed = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Queue.StatusChanged += (_, status) =>
+        {
+            if (status.TranscriptionId == id && status.Status == TranscriptionStatusChanged.Error)
+                failed.TrySetResult(status.ErrorMessage);
+        };
+
+        fixture.Queue.Enqueue(fixture.CreateRequest(id, missingFile) with { Engine = TranscriptionEngineKind.Parakeet });
+        var error = await failed.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await using var context = await fixture.Factory.CreateDbContextAsync();
+        var transcription = await context.Transcriptions.SingleAsync(t => t.Id == id);
+        Assert.Equal("Arquivo de mídia não encontrado. Restaure o arquivo ou importe a mídia novamente.", error);
+        Assert.Equal(TranscriptionStatus.Error, transcription.Status);
+        Assert.Equal(error, transcription.ErrorMessage);
+        Assert.False(model.WasCalled);
+    }
+
+    private sealed class RecordingModelEnsurer : IParakeetModelEnsurer
+    {
+        public bool WasCalled { get; private set; }
+
+        public Task EnsureModelAsync(string directory, ParakeetModel model, CancellationToken cancellationToken)
+        {
+            WasCalled = true;
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
     public async Task Enqueue_WhenEngineSucceeds_UpdatesStatusToDone()
     {
         await using var fixture = await QueueFixture.CreateAsync(new SuccessTranscriptionEngine());
@@ -103,7 +141,7 @@ public class TranscriptionQueueServiceTests
     public async Task Enqueue_AutomaticMissingMedia_CompletesWithLocutor1AndAsrCuts()
     {
         await using var fixture = await QueueFixture.CreateAsync(
-            new SuccessTranscriptionEngine(),
+            new SuccessTranscriptionEngine(request => File.Delete(request.MediaFilePath)),
             new AudioLoader(new FfmpegLocator()),
             new LocalDiarizer(new PitchSplitSpeakerEmbedder()));
         var transcriptionId = await fixture.SeedTranscriptionAsync();
@@ -339,6 +377,12 @@ public class TranscriptionQueueServiceTests
         var engine = new GatedProgressEngine(release.Task, reachedTranscribing);
         await using var fixture = await QueueFixture.CreateAsync(engine);
         var transcriptionId = await fixture.SeedTranscriptionAsync();
+        var completed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Queue.StatusChanged += (_, status) =>
+        {
+            if (status.TranscriptionId == transcriptionId && status.Status == TranscriptionStatusChanged.Done)
+                completed.TrySetResult();
+        };
 
         fixture.Queue.Enqueue(fixture.CreateRequest(transcriptionId));
         await reachedTranscribing.Task.WaitAsync(TimeSpan.FromSeconds(5));
@@ -350,7 +394,7 @@ public class TranscriptionQueueServiceTests
         Assert.Equal(33, snapshot.Percent);
 
         release.SetResult();
-        await fixture.WaitForStatusAsync(transcriptionId, TranscriptionStatus.Done);
+        await completed.Task.WaitAsync(TimeSpan.FromSeconds(5));
 
         Assert.False(fixture.Queue.TryGetLatestProgress(transcriptionId, out _));
     }
@@ -371,6 +415,7 @@ public class TranscriptionQueueServiceTests
         public required TranscriptionQueueService Queue { get; init; }
         public required IDbContextFactory<VersoDbContext> Factory { get; init; }
         public required string DbPath { get; init; }
+        public required string MediaPath { get; init; }
 
         public static async Task<QueueFixture> CreateAsync(
             ITranscriptionEngine engine,
@@ -392,18 +437,21 @@ public class TranscriptionQueueServiceTests
                 diarizer);
             await queue.StartAsync(CancellationToken.None);
             await queue.StartupCompleted;
+            var mediaPath = Path.Combine(Path.GetDirectoryName(dbPath)!, "sample.wav");
+            await File.WriteAllBytesAsync(mediaPath, []);
 
             return new QueueFixture
             {
                 Queue = queue,
                 Factory = factory,
                 DbPath = dbPath,
+                MediaPath = mediaPath,
             };
         }
 
         public async Task<Guid> SeedTranscriptionAsync(
             SpeakerMode speakerMode = SpeakerMode.Automatic,
-            string mediaFilePath = "sample.wav")
+            string? mediaFilePath = null)
         {
             var id = Guid.NewGuid();
             await using var context = await Factory.CreateDbContextAsync();
@@ -413,7 +461,7 @@ public class TranscriptionQueueServiceTests
                 Title = "teste",
                 Status = TranscriptionStatus.InProgress,
                 CreatedAt = DateTime.UtcNow,
-                MediaFilePath = mediaFilePath,
+                MediaFilePath = mediaFilePath ?? MediaPath,
                 Language = "pt",
                 SpeakerMode = speakerMode,
             });
@@ -421,10 +469,10 @@ public class TranscriptionQueueServiceTests
             return id;
         }
 
-        public TranscriptionJobRequest CreateRequest(Guid transcriptionId, string mediaFilePath = "sample.wav") =>
+        public TranscriptionJobRequest CreateRequest(Guid transcriptionId, string? mediaFilePath = null) =>
             new(
                 transcriptionId,
-                MediaFilePath: mediaFilePath,
+                MediaFilePath: mediaFilePath ?? MediaPath,
                 Language: "pt",
                 Quality: ModelQuality.Standard,
                 Device: ExecutionDevice.Cpu);
@@ -543,7 +591,7 @@ public class TranscriptionQueueServiceTests
             throw new InvalidOperationException("falha diarizacao");
     }
 
-    private sealed class SuccessTranscriptionEngine : ITranscriptionEngine
+    private sealed class SuccessTranscriptionEngine(Action<TranscriptionJobRequest>? onTranscribe = null) : ITranscriptionEngine
     {
         public Task<TranscriptionResult> TranscribeAsync(
             TranscriptionJobRequest request,
@@ -551,6 +599,7 @@ public class TranscriptionQueueServiceTests
             CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            onTranscribe?.Invoke(request);
             return Task.FromResult(new TranscriptionResult(
             [
                 new TranscriptionSegmentResult(0, 1.5, "segmento ok"),

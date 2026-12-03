@@ -458,6 +458,15 @@ export function EditorPage({ parameter, isDark }: EditorPageProps) {
     void invoke('editor.saveText', { segmentId, text }).catch(() => undefined);
   };
 
+  const runSegmentEdit = async (edit: () => Promise<void>) => {
+    setError(null);
+    try {
+      await edit();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Falha ao editar o segmento.');
+    }
+  };
+
   const splitSegment = async (segment: EditorSegment, caretIndex: number) => {
     const result = await invoke<SegmentSplitResult | null>('editor.split', {
       transcriptionId,
@@ -584,19 +593,19 @@ export function EditorPage({ parameter, isDark }: EditorPageProps) {
       case 'Enter':
         if (!event.shiftKey) {
           event.preventDefault();
-          void splitSegment(segment, start);
+          void runSegmentEdit(() => splitSegment(segment, start));
         }
         return;
       case 'Backspace':
         if (collapsed && start === 0 && !isFirst) {
           event.preventDefault();
-          void mergeSegment(segment);
+          void runSegmentEdit(() => mergeSegment(segment));
         }
         return;
       case 'Delete':
         if (collapsed && start === length && !isLast) {
           event.preventDefault();
-          void mergeNextIntoCurrent(segment);
+          void runSegmentEdit(() => mergeNextIntoCurrent(segment));
         }
         return;
       case 'ArrowLeft':
@@ -1003,7 +1012,7 @@ export function EditorPage({ parameter, isDark }: EditorPageProps) {
                         label="Dividir no cursor"
                         variant="ghost"
                         size="sm"
-                        onClick={() => void splitSegment(segment, textareaCaret(segment.id))}
+                        onClick={() => void runSegmentEdit(() => splitSegment(segment, textareaCaret(segment.id)))}
                       />
                       <IconButton
                         icon={<Icon icon={MergeIcon} size="sm" />}
@@ -1011,7 +1020,7 @@ export function EditorPage({ parameter, isDark }: EditorPageProps) {
                         variant="ghost"
                         size="sm"
                         isDisabled={index === 0}
-                        onClick={() => void mergeSegment(segment)}
+                        onClick={() => void runSegmentEdit(() => mergeSegment(segment))}
                       />
                     </div>
                   </div>

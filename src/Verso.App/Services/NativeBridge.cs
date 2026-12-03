@@ -21,7 +21,7 @@ namespace Verso.App.Services;
 /// </summary>
 public sealed class NativeBridge
 {
-    private readonly PhotinoWindow _window;
+    private readonly Action<string> _sendWebMessage;
     private readonly ILogger<NativeBridge> _logger;
     private readonly ConcurrentDictionary<string, Func<JsonElement?, Task<object?>>> _handlers = new();
     // Enums como string: o JS tipa filters/engine/status por nome ('Done', 'Parakeet'),
@@ -35,8 +35,13 @@ public sealed class NativeBridge
     private bool _hasWebViewConnection;
 
     public NativeBridge(PhotinoWindow window, ILogger<NativeBridge> logger)
+        : this(message => window.SendWebMessage(message), logger)
     {
-        _window = window;
+    }
+
+    internal NativeBridge(Action<string> sendWebMessage, ILogger<NativeBridge> logger)
+    {
+        _sendWebMessage = sendWebMessage;
         _logger = logger;
     }
 
@@ -122,7 +127,7 @@ public sealed class NativeBridge
     {
         try
         {
-            _window.SendWebMessage(JsonSerializer.Serialize(message, _jsonOptions));
+            _sendWebMessage(JsonSerializer.Serialize(message, _jsonOptions));
         }
         catch (Exception ex)
         {

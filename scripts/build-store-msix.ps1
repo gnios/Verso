@@ -3,7 +3,7 @@ param(
     [string] $MakeAppx,
 
     [ValidatePattern('^[1-9]\d*\.\d+\.\d+\.0$')]
-    [version] $Version = '1.0.0.0'
+    [version] $Version = '1.1.1.0'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +22,14 @@ $bash = Get-Command bash.exe -CommandType Application -All |
     Select-Object -First 1
 if (-not $bash) { throw 'Execute o empacotamento com o Bash do MSYS2 MINGW64 no PATH.' }
 
+$previousSentryRelease = $env:VITE_SENTRY_RELEASE
+$env:VITE_SENTRY_RELEASE = "verso@$($Version.ToString(3))"
+try {
+    & (Join-Path $PSScriptRoot 'build-ui.ps1')
+} finally {
+    $env:VITE_SENTRY_RELEASE = $previousSentryRelease
+}
+
 dotnet publish (Join-Path $repo 'src/Verso.App/Verso.App.csproj') `
     -c Release -r win-x64 --self-contained true `
     -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=false `
@@ -37,14 +45,11 @@ try {
 }
 if ($LASTEXITCODE -ne 0) { throw "Build do FFmpeg falhou ($LASTEXITCODE)." }
 
-foreach ($required in @('Verso.App.exe', 'engine/Verso.Worker.exe', 'engine/wwwroot/index.html',
+foreach ($required in @('Verso.App.exe', 'e_sqlite3.dll', 'engine/Verso.Worker.exe', 'engine/e_sqlite3.dll', 'engine/wwwroot/index.html',
                         'engine/ffmpeg/ffmpeg.exe', 'engine/ffmpeg/ffprobe.exe')) {
     if (-not (Test-Path -LiteralPath (Join-Path $stage $required) -PathType Leaf)) {
         throw "Arquivo ausente no pacote: $required"
     }
-}
-if (-not (Get-ChildItem -LiteralPath (Join-Path $stage 'engine') -Recurse -File -Filter 'e_sqlite3.dll')) {
-    throw 'SQLite nativo ausente no pacote.'
 }
 
 $manifest = [xml](Get-Content -Raw -Encoding UTF8 (Join-Path $repo 'installer/windows/store/AppxManifest.xml'))
