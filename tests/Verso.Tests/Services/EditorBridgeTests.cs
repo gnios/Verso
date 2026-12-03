@@ -3,6 +3,7 @@ using System.Threading.Channels;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Verso.App.Services;
+using Verso.App.ViewModels;
 using Verso.Core.Data.Entities;
 using Verso.Core.Services;
 
@@ -36,6 +37,15 @@ public class EditorBridgeTests
                 .AddScoped<LibraryService>()
                 .AddSingleton<SegmentEditingService>()
                 .AddSingleton<BridgeConfirmationService>()
+                .AddSingleton<IConfirmationService>(sp => sp.GetRequiredService<BridgeConfirmationService>())
+                .AddSingleton<NavigationService>()
+                .AddSingleton<BridgeHost>()
+                .AddSingleton<PhotinoWindowAccessor>()
+                .AddSingleton<IThemeApplicator, NativeThemeApplicator>()
+                .AddSingleton<ThemeService>()
+                .AddSingleton<FeedbackViewModel>()
+                .AddSingleton<NewPageModalViewModel>()
+                .AddSingleton<SidebarViewModel>()
                 .BuildServiceProvider();
             var replies = Channel.CreateUnbounded<JsonElement>();
             var bridge = new NativeBridge(message =>
