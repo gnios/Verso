@@ -40,6 +40,7 @@ public sealed class VersoBridge : IDisposable
     private readonly BridgeConfirmationService _confirmation;
     private readonly TranscriptionQueueService? _queue;
     private readonly SidebarViewModel _sidebar;
+    private readonly SemaphoreSlim _segmentEditGate = new(1, 1);
 
     public VersoBridge(IServiceProvider services, NativeBridge bridge, ILogger<VersoBridge> logger)
     {
@@ -57,6 +58,23 @@ public sealed class VersoBridge : IDisposable
             _queue.StatusChanged += OnQueueStatusChanged;
             _queue.ProgressChanged += OnQueueProgressChanged;
         }
+    }
+
+    // Serialize a leitura e a gravação para que uma edição veja o resultado da anterior.
+    private void RegisterSegmentEdit(string method, Func<JsonElement?, Task<object?>> handler)
+    {
+        _bridge.Register(method, async args =>
+        {
+            await _segmentEditGate.WaitAsync();
+            try
+            {
+                return await handler(args);
+            }
+            finally
+            {
+                _segmentEditGate.Release();
+            }
+        });
     }
 
     public void Attach()
@@ -533,7 +551,7 @@ public sealed class VersoBridge : IDisposable
             return null;
         });
 
-        _bridge.Register("editor.split", async args =>
+        RegisterSegmentEdit("editor.split", async args =>
         {
             var transcriptionId = GetGuid(args, "transcriptionId");
             var segmentId = GetGuid(args, "segmentId");
@@ -545,8 +563,11 @@ public sealed class VersoBridge : IDisposable
             var editing = scope.ServiceProvider.GetRequiredService<SegmentEditingService>();
             var detail = await library.GetTranscriptionDetailAsync(transcriptionId)
                 ?? throw new InvalidOperationException("Transcrição não encontrada.");
-            var entity = detail.Segments.FirstOrDefault(s => s.Id == segmentId)
-                ?? throw new InvalidOperationException("Segmento não encontrado.");
+            var entity = detail.Segments.FirstOrDefault(s => s.Id == segmentId);
+            if (entity is null)
+            {
+                return null;
+            }
 
             entity.Text = text;
             var split = editing.SplitAtCaret(entity, caretIndex);
@@ -565,7 +586,7 @@ public sealed class VersoBridge : IDisposable
             return new { before = SegmentDto(split.Value.Before), after = SegmentDto(split.Value.After) };
         });
 
-        _bridge.Register("editor.merge", async args =>
+        RegisterSegmentEdit("editor.merge", async args =>
         {
             var transcriptionId = GetGuid(args, "transcriptionId");
             var segmentId = GetGuid(args, "segmentId");
@@ -576,8 +597,11 @@ public sealed class VersoBridge : IDisposable
             var editing = scope.ServiceProvider.GetRequiredService<SegmentEditingService>();
             var detail = await library.GetTranscriptionDetailAsync(transcriptionId)
                 ?? throw new InvalidOperationException("Transcrição não encontrada.");
-            var entity = detail.Segments.FirstOrDefault(s => s.Id == segmentId)
-                ?? throw new InvalidOperationException("Segmento não encontrado.");
+            var entity = detail.Segments.FirstOrDefault(s => s.Id == segmentId);
+            if (entity is null)
+            {
+                return null;
+            }
 
             entity.Text = text;
             var merged = editing.MergeWithPrevious(detail.Segments.OrderBy(s => s.SortOrder).ToList(), entity);
