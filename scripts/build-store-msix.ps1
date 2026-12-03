@@ -3,7 +3,7 @@ param(
     [string] $MakeAppx,
 
     [ValidatePattern('^[1-9]\d*\.\d+\.\d+\.0$')]
-    [version] $Version = '1.0.0.0'
+    [version] $Version = '1.1.1.0'
 )
 
 $ErrorActionPreference = 'Stop'

@@ -250,7 +250,7 @@ Depois da primeira publicação, use `msstore submission get <ID-Win32>` para ob
 Para gerar o MSIX x64 (CPU) para envio ao Partner Center, use o `MakeAppx.exe` x64 do Windows SDK:
 
 ```powershell
-.\scripts\build-store-msix.ps1 -MakeAppx 'C:\caminho\MakeAppx.exe' -Version '1.0.0.0'
+.\scripts\build-store-msix.ps1 -MakeAppx 'C:\caminho\MakeAppx.exe' -Version '1.1.1.0'
 ```
 
 Envie o `.msix` de `artifacts/store/` na seção **Pacotes**. A Store assina o pacote após a certificação e distribui as atualizações. Para novas submissões, aumente a versão e mantenha o quarto componente em zero.
