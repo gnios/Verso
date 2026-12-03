@@ -142,6 +142,16 @@ public sealed class TranscriptionQueueService : BackgroundService, IUpdateIdleSi
                 return;
             }
 
+            if (!File.Exists(request.MediaFilePath))
+            {
+                const string error = "Arquivo de mídia não encontrado. Restaure o arquivo ou importe a mídia novamente.";
+                _logger.LogWarning("Mídia indisponível para a transcrição {TranscriptionId}", request.TranscriptionId);
+                await UpdateStatusAsync(request.TranscriptionId, TranscriptionStatus.Error, error, stoppingToken)
+                    .ConfigureAwait(false);
+                RaiseStatusChanged(request.TranscriptionId, TranscriptionStatusChanged.Error, error);
+                return;
+            }
+
             await UpdateStatusAsync(request.TranscriptionId, TranscriptionStatus.InProgress, null, stoppingToken)
                 .ConfigureAwait(false);
             RaiseStatusChanged(request.TranscriptionId, TranscriptionStatusChanged.InProgress);
