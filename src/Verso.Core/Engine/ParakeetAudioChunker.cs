@@ -160,7 +160,8 @@ public static class ParakeetAudioChunker
     /// trechos. Cortar por janela forçava uma quebra a cada ~18 s, no meio da frase.
     /// </summary>
     public static IReadOnlyList<TranscriptionSegmentResult> StitchWindowTokens(
-        IReadOnlyList<WindowTranscript> windows)
+        IReadOnlyList<WindowTranscript> windows,
+        IReadOnlyList<double>? speechResumeTimes = null)
     {
         if (windows.Count == 0)
         {
@@ -237,7 +238,7 @@ public static class ParakeetAudioChunker
             toks[t] = all[t].Text;
         }
 
-        return ParakeetSegmentBuilder.Build(string.Concat(toks), times, toks);
+        return ParakeetSegmentBuilder.Build(string.Concat(toks), times, toks, speechResumeTimes: speechResumeTimes);
     }
 
     private static int FindCut(WindowTranscript window, double time)

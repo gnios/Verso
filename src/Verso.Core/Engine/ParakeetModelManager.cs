@@ -62,7 +62,7 @@ public sealed class ParakeetModelManager
 
     public static string GetSizeLabel(ParakeetModel model) => model switch
     {
-        ParakeetModel.PtBrTagarela => "~890 MB",
+        ParakeetModel.PtBrTagarela => "~934 MB",
         _ => "~670 MB",
     };
 

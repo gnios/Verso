@@ -1,3 +1,5 @@
+param([switch]$SileroVad, [switch]$SileroAcustico)
+
 $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
@@ -14,5 +16,12 @@ foreach ($app in (Get-Process -Name Verso.App -ErrorAction SilentlyContinue | Wh
 
 dotnet build $appProject --configuration Debug
 if ($LASTEXITCODE -ne 0) { throw 'Falha ao compilar o Verso.' }
+
+if ($SileroAcustico) {
+    $env:VERSO_PARAKEET_SILERO_VAD = 'acoustic'
+}
+elseif ($SileroVad) {
+    $env:VERSO_PARAKEET_SILERO_VAD = '1'
+}
 
 Start-Process -FilePath $appExecutable -WorkingDirectory (Split-Path -Parent $appExecutable)

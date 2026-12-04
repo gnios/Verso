@@ -352,6 +352,23 @@ public class ParakeetAudioChunkerTests
     }
 
     [Fact]
+    public void StitchWindowTokens_UsesSpeechResumptionAtTheStartOfAWord()
+    {
+        var windows = new ParakeetAudioChunker.WindowTranscript[]
+        {
+            new(0, 4, [0.0, 0.16, 0.24, 0.32, 0.48, 0.48, 0.72, 0.80, 0.96],
+                ["Tudo", " bem", "?", " Ah", "am", ".", " En", "tão", " vamos."])
+        };
+
+        var segments = ParakeetAudioChunker.StitchWindowTokens(windows, [0.36, 0.77, 2.0]);
+
+        Assert.Equal(new[] { "Tudo bem?", "Aham.", "Então vamos." },
+            segments.Select(segment => segment.Text));
+        Assert.Equal(0.32, segments[1].StartSeconds);
+        Assert.Equal(0.72, segments[2].StartSeconds);
+    }
+
+    [Fact]
     public void StitchWindowTokens_LongSentenceAcrossBoundary_DoesNotDropInteriorWords()
     {
         var windows = new[]
