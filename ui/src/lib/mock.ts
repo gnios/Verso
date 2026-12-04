@@ -161,7 +161,7 @@ const uploadForm: UploadFormData = {
     { value: 'Whisper', label: 'Whisper', hint: 'Mais idiomas · mais lento em CPU' },
   ],
   parakeetModels: [
-    { value: 'PtBrTagarela', label: 'pt-BR TAGARELA', sizeLabel: '~80 MB' },
+    { value: 'PtBrTagarela', label: 'pt-BR TAGARELA', sizeLabel: '~934 MB' },
     { value: 'MultilingualV3', label: 'TDT v3 (pt/en/es)', sizeLabel: '~1,2 GB' },
   ],
   icons: ['🎤', '🎙️', '📝', '📖', '📋', '🗣️', '🔊', '🎧', '💡', '🔬', '💬', '🎥', '📊', '🗂️', '📑', '✍️', '📞', '🔍'],

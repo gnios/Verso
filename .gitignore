@@ -44,3 +44,6 @@ scripts/*.png
 
 # Vite build output
 /src/Verso.App/wwwroot/
+
+# Corpus e resultados brutos de transcricao local
+/benchmarks-locais/

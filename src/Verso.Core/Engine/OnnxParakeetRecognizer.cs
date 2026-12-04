@@ -1,5 +1,6 @@
 using Microsoft.ML.OnnxRuntime;
 using Microsoft.ML.OnnxRuntime.Tensors;
+using Verso.Core.Engine.Diarization;
 
 namespace Verso.Core.Engine;
 
@@ -29,6 +30,7 @@ public sealed class OnnxParakeetRecognizer : IParakeetRecognizer, IDisposable
     private readonly InferenceSession _preprocessor;
     private readonly InferenceSession _encoder;
     private readonly InferenceSession _decoderJoint;
+    private readonly string _modelsDirectory;
     private readonly ParakeetVocab _vocab;
     private readonly int[] _state1Shape;
     private readonly int[] _state2Shape;
@@ -47,6 +49,7 @@ public sealed class OnnxParakeetRecognizer : IParakeetRecognizer, IDisposable
     public OnnxParakeetRecognizer(string modelDirectory, int threads)
     {
         var intraOp = Math.Max(1, threads);
+        _modelsDirectory = Path.GetDirectoryName(Path.GetFullPath(modelDirectory))!;
         _preprocessor = CreateSession(Path.Combine(modelDirectory, ParakeetModelManager.PreprocessorFileName), intraOp);
         _encoder = CreateSession(Path.Combine(modelDirectory, ParakeetModelManager.EncoderFileName), intraOp);
         _decoderJoint = CreateSession(Path.Combine(modelDirectory, ParakeetModelManager.DecoderJointFileName), intraOp);
@@ -90,7 +93,29 @@ public sealed class OnnxParakeetRecognizer : IParakeetRecognizer, IDisposable
             progress?.Report(new EngineProgress("transcribing", i + 1, chunks.Count));
         }
 
-        return ParakeetAudioChunker.StitchWindowTokens(windows);
+        var vadMode = Environment.GetEnvironmentVariable(SileroVoiceActivityDetector.EnableEnvironmentVariable);
+        IReadOnlyList<double>? resumeTimes = vadMode switch
+        {
+            "1" => SileroVoiceActivityDetector.FindPauses(samples16kHz, cancellationToken)
+                .Select(pause => pause.AlignedResumeTime).ToArray(),
+            SileroVoiceActivityDetector.AcousticMode => FindAcousticResumeTimes(samples16kHz, cancellationToken),
+            _ => null
+        };
+        return ParakeetAudioChunker.StitchWindowTokens(windows, resumeTimes);
+    }
+
+    private IReadOnlyList<double> FindAcousticResumeTimes(float[] samples, CancellationToken cancellationToken)
+    {
+        var pauses = SileroVoiceActivityDetector.FindPauses(samples, cancellationToken);
+        if (pauses.Count == 0)
+        {
+            return [];
+        }
+
+        using var embedder = new EcapaSpeakerEmbedder(new EcapaSpeakerModelManager(), _modelsDirectory);
+        // O reconhecimento roda na thread de trabalho do Parakeet.
+        embedder.EnsureReadyAsync(cancellationToken).GetAwaiter().GetResult();
+        return ParakeetAcousticPauseFilter.Filter(samples, pauses, embedder, cancellationToken);
     }
 
     internal static void AppendWindowWithRetry(

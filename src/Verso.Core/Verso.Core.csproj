@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Verso.Tests" />
+    <EmbeddedResource Include="Assets/Silero/silero-vad-v6.3.onnx" LogicalName="SileroVad.onnx" />
+    <None Update="Assets/Silero/LICENSE-Silero.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
